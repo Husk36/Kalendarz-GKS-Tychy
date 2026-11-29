@@ -91,13 +91,6 @@ header.mb-7 > div:last-child > .glass:not(button) > div:first-child {
   color: #95a792;
 }
 
-#upcomingCount {
-  color: var(--sport-accent);
-  font-family: "Barlow Condensed", Impact, sans-serif;
-  font-size: 2rem;
-  line-height: 1;
-}
-
 header.mb-7 > div:last-child > button {
   align-self: stretch;
   border: 1px solid var(--sport-accent);
@@ -296,7 +289,7 @@ section.glass.p-3 {
 </style>
 </head>
 <body><main class="max-w-7xl mx-auto px-4 py-7 md:px-8 md:py-10">
-<header class="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div><div class="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[.22em] text-amber-300"><img src="./icons/gks-tychy-crest.png" alt="" aria-hidden="true" class="h-10 w-8 object-contain"> GKS Tychy · centrum meczowe</div><h1 class="site-title text-3xl font-black tracking-tight sm:text-4xl">Kalendarz meczów</h1><p class="mt-2 max-w-xl text-sm text-slate-400">Terminarz wszystkich sekcji sportowych w jednym miejscu.</p></div><div class="flex flex-wrap items-stretch gap-2 sm:justify-end"><div class="glass px-4 py-3"><div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Nadchodzące</div><div id="upcomingCount" class="mt-1 text-xl font-extrabold">—</div></div><div class="glass px-4 py-3"><div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Sekcje</div><div class="mt-1 text-xl font-extrabold">03</div></div><button id="refreshBtn" class="glass px-4 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500 hover:bg-slate-800" type="button">↻ Odśwież dane</button></div></header>
+<header class="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div><div class="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[.22em] text-amber-300"><img src="./icons/gks-tychy-crest.png" alt="" aria-hidden="true" class="h-10 w-8 object-contain"> GKS Tychy · centrum meczowe</div><h1 class="site-title text-3xl font-black tracking-tight sm:text-4xl">Kalendarz meczów</h1><p class="mt-2 max-w-xl text-sm text-slate-400"></p></div><div class="flex flex-wrap items-stretch gap-2 sm:justify-end"><button id="refreshBtn" class="glass px-4 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500 hover:bg-slate-800" type="button">↻ Odśwież dane</button></div></header>
 <section class="glass mb-5 space-y-4 p-4">
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2" aria-label="Filtruj dyscyplinę">
@@ -349,7 +342,6 @@ function demoMatches(){return[
 let matches=[],sportFilter='all',venueFilter='all',calendar;const modal=document.getElementById('matchModal');
 function visibleMatches(){return matches.filter(m=>(sportFilter==='all'||m.sport===sportFilter)&&(venueFilter==='all'||(venueFilter==='home')===m.home)&&(document.getElementById('showPlayed').checked||!m.score))}
 function calendarEvents(){return visibleMatches().map(m=>{const c=CONFIG[m.sport];return{id:m.id,title:`${m.home?'GKS Tychy':m.opponent} – ${m.home?m.opponent:'GKS Tychy'}${m.score?' · '+m.score:''}`,start:m.start.includes('T')?m.start:`${m.start}T12:00:00+01:00`,allDay:false,display:'block',backgroundColor:c.color,borderColor:c.color,extendedProps:{...m,played:!!m.score},classNames:[...(m.score?['is-played']:[]),...(m.changed?['is-changed']:[])]}})}
-function updateCount(){const future=matches.filter(m=>!m.score&&new Date(m.start)>=new Date()).length;document.getElementById('upcomingCount').textContent=future}
 function eventContent(arg){const p=arg.event.extendedProps;const wrap=document.createElement('div');wrap.className='match-event';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.classList.add('match-event-icon');const paths={football:'<circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4h-5L8 10zM12 7V3M8 10l-4-1M9.5 14l-2 4M14.5 14l2 4M16 10l4-1M12 17v4"/>',hockey:'<path d="m5 4 12 14M8 3 4 7M15 17l-3 3M19 4 7 18M16 3l4 4M9 17l3 3"/><ellipse cx="12" cy="21" rx="4" ry="1.5"/>',basketball:'<circle cx="12" cy="12" r="9"/><path d="M3.5 8h17M3.5 16h17M12 3v18M6 5.5c4 3 4 10 0 13M18 5.5c-4 3-4 10 0 13"/>'};svg.innerHTML=paths[p.sport]||paths.football;const venueSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');venueSvg.setAttribute('viewBox','0 0 24 24');venueSvg.setAttribute('fill','none');venueSvg.setAttribute('stroke','currentColor');venueSvg.setAttribute('stroke-width','1.8');venueSvg.setAttribute('stroke-linecap','round');venueSvg.setAttribute('stroke-linejoin','round');venueSvg.setAttribute('role','img');venueSvg.setAttribute('aria-label',p.home?'Mecz domowy':'Mecz wyjazdowy');venueSvg.setAttribute('title',p.home?'Mecz domowy':'Mecz wyjazdowy');venueSvg.classList.add('match-event-venue-icon');venueSvg.innerHTML=p.home?'<path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7"/>':'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 13h16M8 8h8M8 20v1M16 20v1"/><circle cx="8" cy="17" r="1"/><circle cx="16" cy="17" r="1"/>';const icons=document.createElement('span');icons.className='match-event-icons';icons.append(svg,venueSvg);const content=document.createElement('span');content.className='match-event-title';content.textContent=arg.event.title;wrap.append(icons,content);if(p.changed){const b=document.createElement('span');b.className='change-badge';b.textContent='ZMIANA';content.append(b)}return{domNodes:[wrap]}}
 function renderCalendar(){
 if(calendar)calendar.destroy();
@@ -387,7 +379,7 @@ function showDetails(m){const cfg=CONFIG[m.sport];document.getElementById('modal
 function closeModal(){modal.classList.add('hidden');modal.classList.remove('flex')}
 document.getElementById('closeModal').addEventListener('click',closeModal);modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 document.querySelectorAll('[data-sport]').forEach(b=>b.addEventListener('click',()=>{sportFilter=b.dataset.sport;document.querySelectorAll('[data-sport]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderCalendar()}));document.querySelectorAll('[data-venue]').forEach(b=>b.addEventListener('click',()=>{venueFilter=b.dataset.venue;document.querySelectorAll('[data-venue]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderCalendar()}));document.getElementById('showPlayed').addEventListener('change',renderCalendar);
-async function loadData(){const btn=document.getElementById('refreshBtn');btn.disabled=true;btn.textContent='↻ Pobieranie…';try{const response=await fetch('./mecze.json',{cache:'no-store'});if(!response.ok)throw Error('mecze.json niedostępny');const data=await response.json();if(!Array.isArray(data.matches)||!data.matches.length)throw Error('Nieprawidłowa zawartość mecze.json');matches=data.matches}catch(error){matches=demoMatches()}finally{updateCount();renderCalendar();btn.disabled=false;btn.textContent='↻ Odśwież dane'}}
+async function loadData(){const btn=document.getElementById('refreshBtn');btn.disabled=true;btn.textContent='↻ Pobieranie…';try{const response=await fetch('./mecze.json',{cache:'no-store'});if(!response.ok)throw Error('mecze.json niedostępny');const data=await response.json();if(!Array.isArray(data.matches)||!data.matches.length)throw Error('Nieprawidłowa zawartość mecze.json');matches=data.matches}catch(error){matches=demoMatches()}finally{renderCalendar();btn.disabled=false;btn.textContent='↻ Odśwież dane'}}
 document.getElementById('refreshBtn').addEventListener('click',loadData);loadData();
 if('serviceWorker' in navigator){
 window.addEventListener('load',()=>{
