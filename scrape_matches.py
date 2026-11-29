@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Refresh GKS Tychy match data from publicly visible Flashscore match lists.
+
+Flashscore changes its markup periodically. This intentionally uses visible page
+text and common event selectors; inspect selectors when the source layout changes.
+No login, CAPTCHA solving, proxy rotation, or access-control bypass is performed.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from playwright.sync_api import Error as PlaywrightError, sync_playwright, TimeoutError as PlaywrightTimeoutError
+
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUT = ROOT / "mecze.json"
+SOURCES = {
+    "football": {"label": "Piłka nożna", "venue": "Stadion Miejski w Tychach", "url": "https://www.flashscore.pl/druzyna/gks-tychy/baXtU8YQ/mecze/"},
+    "hockey": {"label": "Hokej na lodzie", "venue": "Stadion Zimowy w Tychach", "url": "https://www.flashscore.pl/druzyna/gks-tychy/AqXMmxEb/mecze/"},
+    "basketball": {"label": "Koszykówka", "venue": "Hala Sportowa w Tychach", "url": "https://www.flashscore.pl/druzyna/gks-tychy/SUc5rgKq/mecze/"},
+}
+TEAM = "GKS Tychy"
+
+
+def parse_round_number(text: str) -> int | None:
+    """Return a round number when the match details expose one."""
+    match = re.search(r"\b(?:KOLEJKA|RUNDA|ROUND|MATCHDAY)\s*(?:NR\.?\s*)?(\d+)\b", text, re.I)
+    return int(match.group(1)) if match else None
+
+
+def parse_event_text(
+    text: str,
+    sport: str,
+    previous: dict[str, dict],
+    competition: str | None = None,
+) -> dict | None:
+    """Parse common Polish Flashscore match-row text; unrecognized rows are skipped."""
+    lines = [re.sub(r"\s+", " ", part).strip() for part in text.splitlines() if part.strip()]
+    joined = " | ".join(lines)
+    if TEAM.casefold() not in joined.casefold():
+        return None
+    # Rows typically contain a date/time, two team names and optionally a score.
+    date_match = re.search(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(?:(\d{4})(?!\d))?(?:\s*[,.| ]\s*(\d{1,2}):(\d{2}))?", joined)
+    if not date_match:
+        return None
+    day, month, year, hour, minute = date_match.groups()
+    try:
+        if year:
+            start = datetime(int(year), int(month), int(day), int(hour or 18), int(minute or 0), tzinfo=timezone.utc)
+        else:
+            now = datetime.now(timezone.utc)
+            candidates = [
+                datetime(int(candidate_year), int(month), int(day), int(hour or 18), int(minute or 0), tzinfo=timezone.utc)
+                for candidate_year in (now.year - 1, now.year, now.year + 1)
+            ]
+            start = min(candidates, key=lambda candidate: abs(candidate - now))
+    except ValueError:
+        return None
+    # Team names from the row are more dependable than a fixed home/away assumption.
+    team_names = [line for line in lines if len(line) > 2 and not re.search(r"\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}:\d{2}|\b(HT|FT|Koniec)\b", line, re.I)]
+    score_match = re.search(r"(?<!\d)(\d{1,3})\s*[:–-]\s*(\d{1,3})(?!\d)", joined)
+    score = f"{score_match.group(1)}:{score_match.group(2)}" if score_match else None
+    # Flashscore match rows generally list the home team before the away team.
+    names_joined = " | ".join(team_names)
+    home = True
+    opponent = next((name for name in team_names if TEAM.casefold() not in name.casefold()), None)
+    if not opponent:
+        # Common compact rows put both names in one line.
+        for line in lines:
+            parts = re.split(r"\s+[–-]\s+", line)
+            opponent = next((part.strip() for part in parts if part.strip() and TEAM.casefold() not in part.casefold()), None)
+            if opponent:
+                break
+    if not opponent:
+        return None
+    # Refine home status when names are visibly ordered around the club name.
+    team_position = names_joined.casefold().find(TEAM.casefold())
+    opponent_position = names_joined.casefold().find(opponent.casefold())
+    if opponent_position >= 0 and team_position >= 0:
+        home = team_position < opponent_position
+    # Stable key allows the next run to compare the kickoff time with the prior snapshot.
+    slug = re.sub(r"[^a-z0-9]+", "-", f"{sport}-{opponent}".lower()).strip("-")
+    start_iso = start.isoformat().replace("+00:00", "Z")
+    old = previous.get(slug)
+    changed = bool(old and old.get("start") != start_iso)
+    parsed = {
+        "id": slug, "sport": sport, "opponent": opponent,
+        "start": start_iso, "home": home, "score": score,
+        "venue": SOURCES[sport]["venue"], "source": SOURCES[sport]["url"],
+        "changed": changed,
+        "previousStart": old.get("start") if changed else old.get("previousStart") if old else None,
+    }
+    if competition:
+        parsed["competition"] = competition
+    round_number = parse_round_number(joined)
+    if round_number is not None:
+        parsed["round"] = round_number
+    if old:
+        for field in ("competition", "round"):
+            if field not in parsed and old.get(field) is not None:
+                parsed[field] = old[field]
+    return parsed
+
+
+def extract_rows(page) -> list[dict[str, str]]:
+    # Common current/legacy Flashscore row selectors, with a visible-text fallback.
+    match_rows = page.locator(".event__match")
+    if match_rows.count() > 0:
+        return match_rows.evaluate_all(
+            """rows => rows.map(row => {
+                let header = row.previousElementSibling;
+                while (header && !header.matches(".headerLeague__wrapper")) {
+                    header = header.previousElementSibling;
+                }
+                return {
+                    text: row.innerText,
+                    competition: header ? header.innerText.split("\\n")[0].trim() : "",
+                    url: row.querySelector("a.eventRowLink")?.href || "",
+                    rowId: row.id
+                };
+            })"""
+        )
+    selectors = ["[data-testid*='event']", "[class*='eventRow']", "[class*='event__match']"]
+    for selector in selectors:
+        rows = page.locator(selector)
+        if rows.count() > 0:
+            texts = rows.all_text_contents()
+            if texts:
+                return [{"text": text, "competition": "", "url": "", "rowId": ""} for text in texts]
+    return [{"text": page.locator("body").inner_text(), "competition": "", "url": "", "rowId": ""}]
+
+
+def main() -> None:
+    previous_data = json.loads(OUTPUT.read_text(encoding="utf-8")) if OUTPUT.exists() else {"matches": []}
+    previous = {m["id"]: m for m in previous_data.get("matches", []) if m.get("id")}
+    collected: dict[str, dict] = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(locale="pl-PL", timezone_id="Europe/Warsaw")
+        for sport, config in SOURCES.items():
+            print(f"Reading {sport}: {config['url']}")
+            try:
+                page.goto(config["url"], wait_until="domcontentloaded", timeout=60000)
+                page.wait_for_timeout(2500)
+                try:
+                    page.get_by_role("button", name=re.compile("Akceptuj|Zgadzam|Accept", re.I)).click(timeout=1500)
+                except PlaywrightTimeoutError:
+                    pass
+                for row in extract_rows(page):
+                    parsed = parse_event_text(row["text"], sport, previous, row["competition"])
+                    if parsed:
+                        if row["url"] and row["rowId"]:
+                            try:
+                                page.locator(f"#{row['rowId']}").click(timeout=15000)
+                                page.wait_for_url(row["url"], timeout=20000)
+                                attempts = 2 if "puchar" in row["competition"].casefold() else 10
+                                round_number = None
+                                for _ in range(attempts):
+                                    round_number = parse_round_number(page.locator("body").inner_text(timeout=10000))
+                                    if round_number is not None:
+                                        break
+                                    page.wait_for_timeout(500)
+                                if round_number is not None:
+                                    parsed["round"] = round_number
+                            except PlaywrightError as exc:
+                                print(f"Could not read round for {parsed['id']}: {exc}")
+                            finally:
+                                if page.url != config["url"]:
+                                    try:
+                                        page.go_back(wait_until="domcontentloaded", timeout=20000)
+                                        page.wait_for_selector(".event__match", timeout=10000)
+                                    except PlaywrightError as exc:
+                                        print(f"Could not return to {sport} fixtures: {exc}")
+                                        page.goto(config["url"], wait_until="domcontentloaded", timeout=60000)
+                                        page.wait_for_selector(".event__match", timeout=10000)
+                        collected[parsed["id"]] = parsed
+            except Exception as exc:
+                print(f"Could not parse {sport}: {exc}")
+        browser.close()
+    # Do not clobber a valid published file if all source pages failed/changed markup.
+    if not collected:
+        raise SystemExit("No matches were parsed; keeping existing mecze.json unchanged. Check Flashscore markup/selectors.")
+    # Keep unseen historical events only where the new scrape missed an old completed match.
+    for match_id, old in previous.items():
+        if match_id not in collected and old.get("score"):
+            collected[match_id] = old
+    payload = {"updatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "matches": sorted(collected.values(), key=lambda m: m["start"])}
+    OUTPUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {len(payload['matches'])} matches to {OUTPUT}")
+
+
+if __name__ == "__main__":
+    main()
