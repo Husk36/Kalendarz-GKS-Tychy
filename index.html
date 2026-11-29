@@ -106,6 +106,34 @@ header.mb-7 > div:last-child > button:hover {
   transform: translateY(-1px);
 }
 
+#loadingState {
+  min-height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #bef264;
+  font-weight: 700;
+}
+
+#loadingState[hidden],
+#calendar[hidden] {
+  display: none;
+}
+
+.loading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(190, 242, 100, .25);
+  border-top-color: #bef264;
+  border-radius: 50%;
+  animation: loading-spin .8s linear infinite;
+}
+
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+
 section.glass.mb-5 {
   border-color: #293d30;
   background: linear-gradient(120deg, rgba(18, 31, 22, .98), rgba(10, 18, 14, .98));
@@ -329,7 +357,7 @@ section.glass.p-3 {
     <span><span class="change-badge">ZMIANA TERMINU</span> nowy termin</span>
   </div>
 </section>
-<section class="glass p-3 sm:p-5"><div id="calendar"></div></section>
+<section id="calendarSection" class="glass p-3 sm:p-5" aria-busy="true"><div id="loadingState" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><span>Ładowanie terminarza…</span></div><div id="calendar" hidden></div></section>
 </main>
 <div id="matchModal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-4" role="presentation"><section class="glass w-full max-w-lg p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="flex items-start justify-between gap-4"><div><div id="modalSport" class="mb-2 text-xs font-bold uppercase tracking-widest text-amber-300"></div><h2 id="modalTitle" class="text-2xl font-extrabold"></h2></div><button id="closeModal" class="rounded-lg px-3 py-1 text-2xl text-slate-400 hover:bg-slate-800" aria-label="Zamknij szczegóły">×</button></div><div id="modalBody" class="mt-5 space-y-3 text-sm text-slate-300"></div><a id="modalSource" target="_blank" rel="noopener noreferrer" class="mt-6 inline-flex rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300">Otwórz źródło ↗</a></section></div>
 <script>
@@ -340,6 +368,7 @@ function demoMatches(){return[
 {id:'hockey-kh-energa-torun',sport:'hockey',opponent:'KH Energa Toruń',start:'2026-12-01T18:00:00+01:00',home:true,score:null,source:CONFIG.hockey.source},{id:'hockey-polonia-bytom',sport:'hockey',opponent:'BS Polonia Bytom',start:'2026-12-04T18:00:00+01:00',home:false,score:null,source:CONFIG.hockey.source},{id:'hockey-comarch-cracovia',sport:'hockey',opponent:'Comarch Cracovia',start:'2026-12-06T17:00:00+01:00',home:true,score:null,source:CONFIG.hockey.source},{id:'hockey-unia-oswiecim',sport:'hockey',opponent:'KS Unia Oświęcim',start:'2026-12-13',home:false,score:null,source:CONFIG.hockey.source},{id:'hockey-sts-sanok-sokol',sport:'hockey',opponent:'STS Sanok Sokół',start:'2026-12-18T17:00:00+01:00',home:true,score:null,source:CONFIG.hockey.source},{id:'hockey-podhale-nowy-targ',sport:'hockey',opponent:'Podhale Nowy Targ',start:'2026-12-20',home:false,score:null,source:CONFIG.hockey.source},{id:'hockey-gks-katowice',sport:'hockey',opponent:'GKS Katowice',start:'2026-12-22',home:false,score:null,source:CONFIG.hockey.source},{id:'hockey-zaglebie-sosnowiec',sport:'hockey',opponent:'ECZD Zagłębie Sosnowiec',start:'2026-12-28T18:30:00+01:00',home:true,score:null,source:CONFIG.hockey.source},
 {id:'basketball-polonia-bytom',sport:'basketball',opponent:'BS Polonia Bytom',start:'2026-12-05T18:00:00+01:00',home:true,score:null,source:CONFIG.basketball.source},{id:'basketball-enea-basket-poznan',sport:'basketball',opponent:'Enea Basket Poznań',start:'2026-12-12T20:00:00+01:00',home:false,score:null,source:CONFIG.basketball.source},{id:'basketball-weegree-azs-opole',sport:'basketball',opponent:'Weegree AZS Politechnika Opolska',start:'2026-12-18T20:00:00+01:00',home:true,score:null,source:CONFIG.basketball.source},{id:'basketball-miasto-szkla-krosno',sport:'basketball',opponent:'Miasto Szkła Krosno',start:'2026-12-22T18:00:00+01:00',home:false,score:null,source:CONFIG.basketball.source}].map(m=>({...m,venue:CONFIG[m.sport].venue,changed:false,previousStart:null}))}
 let matches=[],sportFilter='all',venueFilter='all',calendar;const modal=document.getElementById('matchModal');
+function setLoading(loading){const section=document.getElementById('calendarSection');section.setAttribute('aria-busy',String(loading));document.getElementById('loadingState').hidden=!loading;document.getElementById('calendar').hidden=loading}
 function visibleMatches(){return matches.filter(m=>(sportFilter==='all'||m.sport===sportFilter)&&(venueFilter==='all'||(venueFilter==='home')===m.home)&&(document.getElementById('showPlayed').checked||!m.score))}
 function calendarEvents(){return visibleMatches().map(m=>{const c=CONFIG[m.sport];return{id:m.id,title:`${m.home?'GKS Tychy':m.opponent} – ${m.home?m.opponent:'GKS Tychy'}${m.score?' · '+m.score:''}`,start:m.start.includes('T')?m.start:`${m.start}T12:00:00+01:00`,allDay:false,display:'block',backgroundColor:c.color,borderColor:c.color,extendedProps:{...m,played:!!m.score},classNames:[...(m.score?['is-played']:[]),...(m.changed?['is-changed']:[])]}})}
 function eventContent(arg){const p=arg.event.extendedProps;const wrap=document.createElement('div');wrap.className='match-event';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.classList.add('match-event-icon');const paths={football:'<circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4h-5L8 10zM12 7V3M8 10l-4-1M9.5 14l-2 4M14.5 14l2 4M16 10l4-1M12 17v4"/>',hockey:'<path d="m5 4 12 14M8 3 4 7M15 17l-3 3M19 4 7 18M16 3l4 4M9 17l3 3"/><ellipse cx="12" cy="21" rx="4" ry="1.5"/>',basketball:'<circle cx="12" cy="12" r="9"/><path d="M3.5 8h17M3.5 16h17M12 3v18M6 5.5c4 3 4 10 0 13M18 5.5c-4 3-4 10 0 13"/>'};svg.innerHTML=paths[p.sport]||paths.football;const venueSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');venueSvg.setAttribute('viewBox','0 0 24 24');venueSvg.setAttribute('fill','none');venueSvg.setAttribute('stroke','currentColor');venueSvg.setAttribute('stroke-width','1.8');venueSvg.setAttribute('stroke-linecap','round');venueSvg.setAttribute('stroke-linejoin','round');venueSvg.setAttribute('role','img');venueSvg.setAttribute('aria-label',p.home?'Mecz domowy':'Mecz wyjazdowy');venueSvg.setAttribute('title',p.home?'Mecz domowy':'Mecz wyjazdowy');venueSvg.classList.add('match-event-venue-icon');venueSvg.innerHTML=p.home?'<path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7"/>':'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 13h16M8 8h8M8 20v1M16 20v1"/><circle cx="8" cy="17" r="1"/><circle cx="16" cy="17" r="1"/>';const icons=document.createElement('span');icons.className='match-event-icons';icons.append(svg,venueSvg);const content=document.createElement('span');content.className='match-event-title';content.textContent=arg.event.title;wrap.append(icons,content);if(p.changed){const b=document.createElement('span');b.className='change-badge';b.textContent='ZMIANA';content.append(b)}return{domNodes:[wrap]}}
@@ -379,7 +408,7 @@ function showDetails(m){const cfg=CONFIG[m.sport];document.getElementById('modal
 function closeModal(){modal.classList.add('hidden');modal.classList.remove('flex')}
 document.getElementById('closeModal').addEventListener('click',closeModal);modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 document.querySelectorAll('[data-sport]').forEach(b=>b.addEventListener('click',()=>{sportFilter=b.dataset.sport;document.querySelectorAll('[data-sport]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderCalendar()}));document.querySelectorAll('[data-venue]').forEach(b=>b.addEventListener('click',()=>{venueFilter=b.dataset.venue;document.querySelectorAll('[data-venue]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderCalendar()}));document.getElementById('showPlayed').addEventListener('change',renderCalendar);
-async function loadData(){const btn=document.getElementById('refreshBtn');btn.disabled=true;btn.textContent='↻ Pobieranie…';try{const response=await fetch('./mecze.json',{cache:'no-store'});if(!response.ok)throw Error('mecze.json niedostępny');const data=await response.json();if(!Array.isArray(data.matches)||!data.matches.length)throw Error('Nieprawidłowa zawartość mecze.json');matches=data.matches}catch(error){matches=demoMatches()}finally{renderCalendar();btn.disabled=false;btn.textContent='↻ Odśwież dane'}}
+async function loadData(){const btn=document.getElementById('refreshBtn');setLoading(true);btn.disabled=true;btn.textContent='↻ Pobieranie…';try{const response=await fetch('./mecze.json',{cache:'no-store'});if(!response.ok)throw Error('mecze.json niedostępny');const data=await response.json();if(!Array.isArray(data.matches)||!data.matches.length)throw Error('Nieprawidłowa zawartość mecze.json');matches=data.matches}catch(error){matches=demoMatches()}finally{document.getElementById('calendar').hidden=false;renderCalendar();setLoading(false);btn.disabled=false;btn.textContent='↻ Odśwież dane'}}
 document.getElementById('refreshBtn').addEventListener('click',loadData);loadData();
 if('serviceWorker' in navigator){
 window.addEventListener('load',()=>{
